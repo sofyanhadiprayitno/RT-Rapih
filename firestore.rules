@@ -1,0 +1,660 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---------- Core Primitives ----------
+    function incoming() { return request.resource.data; }
+    function existing() { return resource.data; }
+    function isSignedIn() { return request.auth != null; }
+    function isVerified() { return isSignedIn() && request.auth.token.email_verified == true; }
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+    function isValidEmailKey(email) {
+      return email is string && email.size() >= 3 && email.size() <= 160 && email.matches('^[a-zA-Z0-9._%+\\-]+@[a-zA-Z0-9.\\-]+\\.[a-zA-Z]{2,}$');
+    }
+    function isOptString(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+    function isOptNumber(data, key, minVal, maxVal) {
+      return !(key in data) || (data[key] is number && data[key] >= minVal && data[key] <= maxVal);
+    }
+    function isBoundedStringList(data, key, maxLen) {
+      return data[key] is list && data[key].size() <= maxLen && (data[key].size() == 0 || data[key][0] is string);
+    }
+
+    // ---------- RBAC Helpers ----------
+    function isBootstrappedAdmin() {
+      return isVerified() && request.auth.token.email == 'sofyanhadiprayitno@gmail.com';
+    }
+    function officerDocPath() {
+      return /databases/$(database)/documents/officers/$(request.auth.uid);
+    }
+    function isAdmin() {
+      return isBootstrappedAdmin() || (
+        isVerified() &&
+        exists(officerDocPath()) &&
+        get(officerDocPath()).data.isAdmin == true &&
+        get(officerDocPath()).data.status == 'Aktif'
+      );
+    }
+    function isOfficer() {
+      return isBootstrappedAdmin() || (
+        isVerified() &&
+        exists(officerDocPath()) &&
+        get(officerDocPath()).data.status == 'Aktif'
+      );
+    }
+
+    // ---------- Validation Blueprints ----------
+    function isValidSettings(data) {
+      return data.keys().hasAll(['orgName', 'themeColor', 'customMenus', 'customResidentFields', 'updatedAt', 'updatedBy']) &&
+        data.keys().hasOnly(['orgName', 'rtNumber', 'rwNumber', 'kelurahan', 'kecamatan', 'city', 'address', 'contactPhone', 'contactEmail', 'chairmanName', 'themeColor', 'customMenus', 'customResidentFields', 'updatedAt', 'updatedBy']) &&
+        data.orgName is string && data.orgName.size() >= 1 && data.orgName.size() <= 120 &&
+        isOptString(data, 'rtNumber', 20) &&
+        isOptString(data, 'rwNumber', 20) &&
+        isOptString(data, 'kelurahan', 80) &&
+        isOptString(data, 'kecamatan', 80) &&
+        isOptString(data, 'city', 80) &&
+        isOptString(data, 'address', 240) &&
+        isOptString(data, 'contactPhone', 40) &&
+        isOptString(data, 'contactEmail', 120) &&
+        isOptString(data, 'chairmanName', 100) &&
+        data.themeColor in ['teal', 'blue', 'indigo', 'amber', 'rose', 'slate'] &&
+        data.customMenus is list && data.customMenus.size() <= 10 && (data.customMenus.size() == 0 || data.customMenus[0] is map) &&
+        isBoundedStringList(data, 'customResidentFields', 10) &&
+        data.updatedAt is timestamp &&
+        data.updatedBy is string && data.updatedBy.size() <= 128;
+    }
+
+    function isValidOfficer(data) {
+      return data.keys().hasAll(['name', 'email', 'position', 'status', 'isAdmin', 'permissions', 'createdAt', 'updatedAt', 'createdBy']) &&
+        data.keys().hasOnly(['uid', 'name', 'email', 'phone', 'position', 'area', 'status', 'isAdmin', 'permissions', 'authNote', 'createdAt', 'updatedAt', 'createdBy']) &&
+        isOptString(data, 'uid', 128) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 100 &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 120 &&
+        isOptString(data, 'phone', 40) &&
+        data.position is string && data.position.size() >= 1 && data.position.size() <= 80 &&
+        isOptString(data, 'area', 120) &&
+        data.status in ['Aktif', 'Nonaktif'] &&
+        data.isAdmin is bool &&
+        isBoundedStringList(data, 'permissions', 30) &&
+        isOptString(data, 'authNote', 200) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp &&
+        data.createdBy is string && data.createdBy.size() <= 128;
+    }
+
+    function isValidOfficerInvite(data) {
+      return data.keys().hasAll(['email', 'name', 'position', 'status', 'isAdmin', 'permissions', 'createdAt', 'createdBy']) &&
+        data.keys().hasOnly(['email', 'name', 'phone', 'position', 'area', 'status', 'isAdmin', 'permissions', 'createdAt', 'createdBy']) &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 120 &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 100 &&
+        isOptString(data, 'phone', 40) &&
+        data.position is string && data.position.size() >= 1 && data.position.size() <= 80 &&
+        isOptString(data, 'area', 120) &&
+        data.status in ['Aktif', 'Nonaktif'] &&
+        data.isAdmin is bool &&
+        isBoundedStringList(data, 'permissions', 30) &&
+        data.createdAt is timestamp &&
+        data.createdBy is string && data.createdBy.size() <= 128;
+    }
+
+    function isValidResident(data) {
+      return data.keys().hasAll(['headName', 'familyCount', 'domicileStatus', 'createdAt', 'updatedAt', 'createdBy']) &&
+        data.keys().hasOnly(['headName', 'address', 'blockHouse', 'phone', 'familyCount', 'moveInDate', 'domicileStatus', 'notes', 'customFields', 'createdAt', 'updatedAt', 'createdBy']) &&
+        data.headName is string && data.headName.size() >= 1 && data.headName.size() <= 120 &&
+        isOptString(data, 'address', 240) &&
+        isOptString(data, 'blockHouse', 60) &&
+        isOptString(data, 'phone', 40) &&
+        data.familyCount is number && data.familyCount >= 1 && data.familyCount <= 50 &&
+        isOptString(data, 'moveInDate', 20) &&
+        data.domicileStatus in ['Aktif', 'Kontrak', 'Pindah', 'Sementara'] &&
+        isOptString(data, 'notes', 500) &&
+        (!('customFields' in data) || (data.customFields is map && data.customFields.size() <= 15)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp &&
+        data.createdBy is string && data.createdBy.size() <= 128;
+    }
+
+    function isValidMutation(data) {
+      return data.keys().hasAll(['residentName', 'mutationType', 'effectiveDate', 'status', 'createdAt', 'updatedAt', 'createdBy']) &&
+        data.keys().hasOnly(['residentName', 'mutationType', 'previousInfo', 'newInfo', 'effectiveDate', 'notes', 'status', 'createdAt', 'updatedAt', 'createdBy']) &&
+        data.residentName is string && data.residentName.size() >= 1 && data.residentName.size() <= 120 &&
+        data.mutationType in ['Masuk', 'Pindah', 'Ubah Alamat', 'Ubah Kontak', 'Ubah Keluarga'] &&
+        isOptString(data, 'previousInfo', 240) &&
+        isOptString(data, 'newInfo', 240) &&
+        data.effectiveDate is string && data.effectiveDate.size() <= 20 &&
+        isOptString(data, 'notes', 500) &&
+        data.status in ['Menunggu', 'Diproses', 'Selesai'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp &&
+        data.createdBy is string && data.createdBy.size() <= 128;
+    }
+
+    function isValidDuesBill(data) {
+      return data.keys().hasAll(['period', 'duesType', 'residentName', 'amount', 'paidAmount', 'status', 'createdAt', 'updatedAt', 'createdBy']) &&
+        data.keys().hasOnly(['period', 'duesType', 'residentName', 'address', 'amount', 'paidAmount', 'dueDate', 'status', 'notes', 'createdAt', 'updatedAt', 'createdBy']) &&
+        data.period is string && data.period.size() >= 1 && data.period.size() <= 40 &&
+        data.duesType is string && data.duesType.size() >= 1 && data.duesType.size() <= 80 &&
+        data.residentName is string && data.residentName.size() >= 1 && data.residentName.size() <= 120 &&
+        isOptString(data, 'address', 200) &&
+        data.amount is number && data.amount >= 0 && data.amount <= 1000000000 &&
+        data.paidAmount is number && data.paidAmount >= 0 && data.paidAmount <= 1000000000 &&
+        isOptString(data, 'dueDate', 20) &&
+        data.status in ['Belum Dibayar', 'Sebagian', 'Lunas', 'Dibebaskan'] &&
+        isOptString(data, 'notes', 500) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp &&
+        data.createdBy is string && data.createdBy.size() <= 128;
+    }
+
+    function isValidDuesPayment(data) {
+      return data.keys().hasAll(['paymentDate', 'amount', 'residentName', 'duesType', 'period', 'method', 'createdAt', 'createdBy']) &&
+        data.keys().hasOnly(['billId', 'paymentDate', 'amount', 'residentName', 'duesType', 'period', 'method', 'receiptNo', 'receiverName', 'notes', 'createdAt', 'createdBy']) &&
+        isOptString(data, 'billId', 128) &&
+        data.paymentDate is string && data.paymentDate.size() <= 20 &&
+        data.amount is number && data.amount > 0 && data.amount <= 1000000000 &&
+        data.residentName is string && data.residentName.size() >= 1 && data.residentName.size() <= 120 &&
+        data.duesType is string && data.duesType.size() >= 1 && data.duesType.size() <= 80 &&
+        data.period is string && data.period.size() >= 1 && data.period.size() <= 40 &&
+        data.method in ['Tunai', 'Transfer Bank', 'QRIS', 'Lainnya'] &&
+        isOptString(data, 'receiptNo', 60) &&
+        isOptString(data, 'receiverName', 100) &&
+        isOptString(data, 'notes', 500) &&
+        data.createdAt is timestamp &&
+        data.createdBy is string && data.createdBy.size() <= 128;
+    }
+
+    function isValidCashTransaction(data) {
+      return data.keys().hasAll(['date', 'txType', 'category', 'description', 'amount', 'createdAt', 'updatedAt', 'createdBy']) &&
+        data.keys().hasOnly(['date', 'txType', 'category', 'description', 'amount', 'receiptNo', 'payee', 'approvedBy', 'createdAt', 'updatedAt', 'createdBy']) &&
+        data.date is string && data.date.size() <= 20 &&
+        data.txType in ['Pemasukan', 'Pengeluaran'] &&
+        data.category is string && data.category.size() >= 1 && data.category.size() <= 80 &&
+        data.description is string && data.description.size() >= 1 && data.description.size() <= 300 &&
+        data.amount is number && data.amount > 0 && data.amount <= 10000000000 &&
+        isOptString(data, 'receiptNo', 60) &&
+        isOptString(data, 'payee', 120) &&
+        isOptString(data, 'approvedBy', 100) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp &&
+        data.createdBy is string && data.createdBy.size() <= 128;
+    }
+
+    function isValidComplaint(data) {
+      return data.keys().hasAll(['reporterName', 'description', 'status', 'reportDate', 'createdAt', 'updatedAt', 'createdBy']) &&
+        data.keys().hasOnly(['reporterName', 'contact', 'category', 'location', 'description', 'handlerName', 'status', 'followUpNotes', 'reportDate', 'createdAt', 'updatedAt', 'createdBy']) &&
+        data.reporterName is string && data.reporterName.size() >= 1 && data.reporterName.size() <= 120 &&
+        isOptString(data, 'contact', 40) &&
+        isOptString(data, 'category', 80) &&
+        isOptString(data, 'location', 160) &&
+        data.description is string && data.description.size() >= 1 && data.description.size() <= 1000 &&
+        isOptString(data, 'handlerName', 100) &&
+        data.status in ['Baru', 'Diproses', 'Selesai', 'Ditutup'] &&
+        isOptString(data, 'followUpNotes', 600) &&
+        data.reportDate is string && data.reportDate.size() <= 20 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp &&
+        data.createdBy is string && data.createdBy.size() <= 128;
+    }
+
+    function isValidLetter(data) {
+      return data.keys().hasAll(['applicantName', 'purpose', 'letterType', 'requestDate', 'status', 'createdAt', 'updatedAt', 'createdBy']) &&
+        data.keys().hasOnly(['applicantName', 'address', 'purpose', 'letterType', 'letterNumber', 'requestDate', 'issueDate', 'signerName', 'status', 'notes', 'createdAt', 'updatedAt', 'createdBy']) &&
+        data.applicantName is string && data.applicantName.size() >= 1 && data.applicantName.size() <= 120 &&
+        isOptString(data, 'address', 200) &&
+        data.purpose is string && data.purpose.size() >= 1 && data.purpose.size() <= 300 &&
+        data.letterType is string && data.letterType.size() >= 1 && data.letterType.size() <= 100 &&
+        isOptString(data, 'letterNumber', 80) &&
+        data.requestDate is string && data.requestDate.size() <= 20 &&
+        isOptString(data, 'issueDate', 20) &&
+        isOptString(data, 'signerName', 100) &&
+        data.status in ['Diajukan', 'Diverifikasi', 'Diterbitkan', 'Ditolak'] &&
+        isOptString(data, 'notes', 500) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp &&
+        data.createdBy is string && data.createdBy.size() <= 128;
+    }
+
+    function isValidPatrolSchedule(data) {
+      return data.keys().hasAll(['date', 'shiftGroup', 'officerNames', 'attendanceStatus', 'createdAt', 'updatedAt', 'createdBy']) &&
+        data.keys().hasOnly(['date', 'shiftGroup', 'officerNames', 'startTime', 'endTime', 'patrolArea', 'attendanceStatus', 'notes', 'createdAt', 'updatedAt', 'createdBy']) &&
+        data.date is string && data.date.size() <= 20 &&
+        data.shiftGroup is string && data.shiftGroup.size() >= 1 && data.shiftGroup.size() <= 60 &&
+        data.officerNames is string && data.officerNames.size() >= 1 && data.officerNames.size() <= 300 &&
+        isOptString(data, 'startTime', 10) &&
+        isOptString(data, 'endTime', 10) &&
+        isOptString(data, 'patrolArea', 200) &&
+        data.attendanceStatus in ['Terjadwal', 'Hadir', 'Sebagian Hadir', 'Tidak Hadir'] &&
+        isOptString(data, 'notes', 500) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp &&
+        data.createdBy is string && data.createdBy.size() <= 128;
+    }
+
+    function isValidAgenda(data) {
+      return data.keys().hasAll(['itemKind', 'title', 'status', 'createdAt', 'updatedAt', 'createdBy']) &&
+        data.keys().hasOnly(['itemKind', 'title', 'category', 'dateOrTarget', 'time', 'location', 'coordinator', 'field', 'budget', 'status', 'notes', 'createdAt', 'updatedAt', 'createdBy']) &&
+        data.itemKind in ['Agenda', 'Program'] &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 160 &&
+        isOptString(data, 'category', 80) &&
+        isOptString(data, 'dateOrTarget', 40) &&
+        isOptString(data, 'time', 40) &&
+        isOptString(data, 'location', 160) &&
+        isOptString(data, 'coordinator', 100) &&
+        isOptString(data, 'field', 80) &&
+        isOptNumber(data, 'budget', 0, 10000000000) &&
+        data.status in ['Terjadwal', 'Berjalan', 'Selesai', 'Ditunda'] &&
+        isOptString(data, 'notes', 600) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp &&
+        data.createdBy is string && data.createdBy.size() <= 128;
+    }
+
+    function isValidActivityNote(data) {
+      return data.keys().hasAll(['date', 'activityName', 'participantCount', 'createdAt', 'updatedAt', 'createdBy']) &&
+        data.keys().hasOnly(['date', 'activityName', 'location', 'participantCount', 'decisions', 'obstacles', 'followUp', 'authorName', 'createdAt', 'updatedAt', 'createdBy']) &&
+        data.date is string && data.date.size() <= 20 &&
+        data.activityName is string && data.activityName.size() >= 1 && data.activityName.size() <= 160 &&
+        isOptString(data, 'location', 160) &&
+        data.participantCount is number && data.participantCount >= 0 && data.participantCount <= 100000 &&
+        isOptString(data, 'decisions', 1500) &&
+        isOptString(data, 'obstacles', 800) &&
+        isOptString(data, 'followUp', 800) &&
+        isOptString(data, 'authorName', 100) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp &&
+        data.createdBy is string && data.createdBy.size() <= 128;
+    }
+
+    function isValidAsset(data) {
+      return data.keys().hasAll(['itemKind', 'name', 'quantity', 'availableQty', 'condition', 'createdAt', 'updatedAt', 'createdBy']) &&
+        data.keys().hasOnly(['itemKind', 'name', 'category', 'location', 'quantity', 'availableQty', 'condition', 'custodian', 'notes', 'createdAt', 'updatedAt', 'createdBy']) &&
+        data.itemKind in ['Fasilitas', 'Barang'] &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+        isOptString(data, 'category', 80) &&
+        isOptString(data, 'location', 160) &&
+        data.quantity is number && data.quantity >= 0 && data.quantity <= 100000 &&
+        data.availableQty is number && data.availableQty >= 0 && data.availableQty <= 100000 &&
+        data.condition in ['Baik', 'Perlu Perbaikan', 'Rusak', 'Dihapuskan'] &&
+        isOptString(data, 'custodian', 100) &&
+        isOptString(data, 'notes', 500) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp &&
+        data.createdBy is string && data.createdBy.size() <= 128;
+    }
+
+    function isValidAssetTransaction(data) {
+      return data.keys().hasAll(['assetId', 'assetName', 'txType', 'quantity', 'txDate', 'createdAt', 'createdBy']) &&
+        data.keys().hasOnly(['assetId', 'assetName', 'txType', 'quantity', 'borrowerName', 'dueDate', 'txDate', 'notes', 'createdAt', 'createdBy']) &&
+        isValidId(data.assetId) &&
+        data.assetName is string && data.assetName.size() >= 1 && data.assetName.size() <= 120 &&
+        data.txType in ['Masuk', 'Dipinjam', 'Dikembalikan', 'Dihapuskan'] &&
+        data.quantity is number && data.quantity > 0 && data.quantity <= 100000 &&
+        isOptString(data, 'borrowerName', 120) &&
+        isOptString(data, 'dueDate', 20) &&
+        data.txDate is string && data.txDate.size() <= 20 &&
+        isOptString(data, 'notes', 400) &&
+        data.createdAt is timestamp &&
+        data.createdBy is string && data.createdBy.size() <= 128;
+    }
+
+    function isValidContact(data) {
+      return data.keys().hasAll(['serviceName', 'category', 'phone', 'createdAt', 'updatedAt', 'createdBy']) &&
+        data.keys().hasOnly(['serviceName', 'category', 'phone', 'address', 'notes', 'createdAt', 'updatedAt', 'createdBy']) &&
+        data.serviceName is string && data.serviceName.size() >= 1 && data.serviceName.size() <= 120 &&
+        data.category in ['Keamanan', 'Kebersihan', 'Kesehatan', 'Kedaruratan', 'Layanan Lain'] &&
+        data.phone is string && data.phone.size() >= 1 && data.phone.size() <= 40 &&
+        isOptString(data, 'address', 200) &&
+        isOptString(data, 'notes', 400) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp &&
+        data.createdBy is string && data.createdBy.size() <= 128;
+    }
+
+    function isValidProcurement(data) {
+      return data.keys().hasAll(['recordType', 'itemName', 'quantity', 'status', 'date', 'createdAt', 'updatedAt', 'createdBy']) &&
+        data.keys().hasOnly(['recordType', 'itemName', 'quantity', 'unit', 'estimatedCost', 'vendorOrSource', 'personName', 'condition', 'status', 'date', 'notes', 'createdAt', 'updatedAt', 'createdBy']) &&
+        data.recordType in ['Usulan Belanja', 'Penerimaan Barang'] &&
+        data.itemName is string && data.itemName.size() >= 1 && data.itemName.size() <= 140 &&
+        data.quantity is number && data.quantity > 0 && data.quantity <= 100000 &&
+        isOptString(data, 'unit', 40) &&
+        isOptNumber(data, 'estimatedCost', 0, 10000000000) &&
+        isOptString(data, 'vendorOrSource', 120) &&
+        isOptString(data, 'personName', 100) &&
+        isOptString(data, 'condition', 60) &&
+        data.status in ['Diusulkan', 'Disetujui', 'Ditolak', 'Dibeli', 'Diterima'] &&
+        data.date is string && data.date.size() <= 20 &&
+        isOptString(data, 'notes', 500) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp &&
+        data.createdBy is string && data.createdBy.size() <= 128;
+    }
+
+    function isValidSocialAid(data) {
+      return data.keys().hasAll(['programName', 'recipientName', 'status', 'date', 'createdAt', 'updatedAt', 'createdBy']) &&
+        data.keys().hasOnly(['programName', 'recipientName', 'address', 'aidType', 'valueOrItem', 'approverName', 'status', 'date', 'notes', 'createdAt', 'updatedAt', 'createdBy']) &&
+        data.programName is string && data.programName.size() >= 1 && data.programName.size() <= 120 &&
+        data.recipientName is string && data.recipientName.size() >= 1 && data.recipientName.size() <= 120 &&
+        isOptString(data, 'address', 200) &&
+        isOptString(data, 'aidType', 80) &&
+        isOptString(data, 'valueOrItem', 120) &&
+        isOptString(data, 'approverName', 100) &&
+        data.status in ['Diusulkan', 'Disetujui', 'Disalurkan', 'Ditolak'] &&
+        data.date is string && data.date.size() <= 20 &&
+        isOptString(data, 'notes', 500) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp &&
+        data.createdBy is string && data.createdBy.size() <= 128;
+    }
+
+    function isValidArchiveDoc(data) {
+      return data.keys().hasAll(['title', 'category', 'hasBlob', 'createdAt', 'createdBy']) &&
+        data.keys().hasOnly(['title', 'category', 'docNumber', 'period', 'uploaderName', 'description', 'fileName', 'fileType', 'fileSize', 'externalUrl', 'hasBlob', 'createdAt', 'createdBy']) &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 160 &&
+        data.category in ['Surat', 'Notulen', 'Keuangan', 'Kegiatan', 'Aset', 'Data Warga', 'Lainnya'] &&
+        isOptString(data, 'docNumber', 80) &&
+        isOptString(data, 'period', 40) &&
+        isOptString(data, 'uploaderName', 100) &&
+        isOptString(data, 'description', 500) &&
+        isOptString(data, 'fileName', 160) &&
+        isOptString(data, 'fileType', 100) &&
+        isOptNumber(data, 'fileSize', 0, 100000000) &&
+        isOptString(data, 'externalUrl', 400) &&
+        data.hasBlob is bool &&
+        data.createdAt is timestamp &&
+        data.createdBy is string && data.createdBy.size() <= 128;
+    }
+
+    function isValidArchiveBlob(data) {
+      return data.keys().hasAll(['dataUrl', 'createdAt', 'createdBy']) &&
+        data.keys().hasOnly(['dataUrl', 'createdAt', 'createdBy']) &&
+        data.dataUrl is string && data.dataUrl.size() >= 1 && data.dataUrl.size() <= 360000 &&
+        data.createdAt is timestamp &&
+        data.createdBy is string && data.createdBy.size() <= 128;
+    }
+
+    function isValidCustomEntry(data) {
+      return data.keys().hasAll(['menuId', 'title', 'date', 'createdAt', 'updatedAt', 'createdBy']) &&
+        data.keys().hasOnly(['menuId', 'title', 'date', 'category', 'status', 'notes', 'createdAt', 'updatedAt', 'createdBy']) &&
+        isValidId(data.menuId) &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 160 &&
+        data.date is string && data.date.size() <= 20 &&
+        isOptString(data, 'category', 80) &&
+        isOptString(data, 'status', 40) &&
+        isOptString(data, 'notes', 1000) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp &&
+        data.createdBy is string && data.createdBy.size() <= 128;
+    }
+
+    // ---------- Collection Rules ----------
+
+    match /settings/{settingId} {
+      allow get: if isValidId(settingId) && isOfficer();
+      allow list: if isOfficer();
+      allow create: if isValidId(settingId) && isAdmin() && isValidSettings(incoming()) &&
+        incoming().updatedAt == request.time && incoming().updatedBy == request.auth.uid;
+      allow update: if isValidId(settingId) && isAdmin() && isValidSettings(incoming()) &&
+        incoming().updatedAt == request.time && incoming().updatedBy == request.auth.uid &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['orgName', 'rtNumber', 'rwNumber', 'kelurahan', 'kecamatan', 'city', 'address', 'contactPhone', 'contactEmail', 'chairmanName', 'themeColor', 'customMenus', 'customResidentFields', 'updatedAt', 'updatedBy']);
+      allow delete: if isValidId(settingId) && isAdmin();
+    }
+
+    match /officerInvites/{email} {
+      allow get: if isValidEmailKey(email) && isVerified() && (isAdmin() || request.auth.token.email == email);
+      allow list: if isAdmin();
+      allow create: if isValidEmailKey(email) && isAdmin() && isValidOfficerInvite(incoming()) &&
+        incoming().createdAt == request.time && incoming().createdBy == request.auth.uid;
+      allow update: if isValidEmailKey(email) && isAdmin() && isValidOfficerInvite(incoming()) &&
+        incoming().createdAt == existing().createdAt && incoming().createdBy == existing().createdBy &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['name', 'phone', 'position', 'area', 'status', 'isAdmin', 'permissions']);
+      allow delete: if isValidEmailKey(email) && isVerified() && (isAdmin() || request.auth.token.email == email);
+    }
+
+    match /officers/{officerId} {
+      allow get: if isValidId(officerId) && isVerified() && (isOfficer() || officerId == request.auth.uid);
+      allow list: if isOfficer();
+      allow create: if isValidId(officerId) && isVerified() && isValidOfficer(incoming()) &&
+        incoming().createdAt == request.time && incoming().updatedAt == request.time &&
+        (
+          (isAdmin() && incoming().createdBy == request.auth.uid) ||
+          (
+            officerId == request.auth.uid &&
+            incoming().uid == request.auth.uid &&
+            incoming().email == request.auth.token.email &&
+            exists(/databases/$(database)/documents/officerInvites/$(request.auth.token.email)) &&
+            incoming().isAdmin == get(/databases/$(database)/documents/officerInvites/$(request.auth.token.email)).data.isAdmin &&
+            incoming().status == get(/databases/$(database)/documents/officerInvites/$(request.auth.token.email)).data.status &&
+            incoming().position == get(/databases/$(database)/documents/officerInvites/$(request.auth.token.email)).data.position &&
+            incoming().permissions == get(/databases/$(database)/documents/officerInvites/$(request.auth.token.email)).data.permissions &&
+            incoming().createdBy == request.auth.uid
+          )
+        );
+      allow update: if isValidId(officerId) && isValidOfficer(incoming()) &&
+        incoming().updatedAt == request.time &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().createdBy == existing().createdBy &&
+        (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['uid', 'name', 'email', 'phone', 'position', 'area', 'status', 'isAdmin', 'permissions', 'authNote', 'updatedAt'])) ||
+          (isVerified() && officerId == request.auth.uid &&
+            incoming().isAdmin == existing().isAdmin &&
+            incoming().status == existing().status &&
+            incoming().permissions == existing().permissions &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['name', 'phone', 'authNote', 'updatedAt']))
+        );
+      allow delete: if isValidId(officerId) && isAdmin();
+    }
+
+    match /residents/{residentId} {
+      allow get: if isValidId(residentId) && isOfficer();
+      allow list: if isOfficer();
+      allow create: if isValidId(residentId) && isOfficer() && isValidResident(incoming()) &&
+        incoming().createdAt == request.time && incoming().updatedAt == request.time && incoming().createdBy == request.auth.uid;
+      allow update: if isValidId(residentId) && isOfficer() && isValidResident(incoming()) &&
+        incoming().createdAt == existing().createdAt && incoming().createdBy == existing().createdBy &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['headName', 'address', 'blockHouse', 'phone', 'familyCount', 'moveInDate', 'domicileStatus', 'notes', 'customFields', 'updatedAt']);
+      allow delete: if isValidId(residentId) && isOfficer();
+    }
+
+    match /mutations/{mutationId} {
+      allow get: if isValidId(mutationId) && isOfficer();
+      allow list: if isOfficer();
+      allow create: if isValidId(mutationId) && isOfficer() && isValidMutation(incoming()) &&
+        incoming().createdAt == request.time && incoming().updatedAt == request.time && incoming().createdBy == request.auth.uid;
+      allow update: if isValidId(mutationId) && isOfficer() && isValidMutation(incoming()) &&
+        incoming().createdAt == existing().createdAt && incoming().createdBy == existing().createdBy &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['residentName', 'mutationType', 'previousInfo', 'newInfo', 'effectiveDate', 'notes', 'status', 'updatedAt']);
+      allow delete: if isValidId(mutationId) && isOfficer();
+    }
+
+    match /duesBills/{billId} {
+      allow get: if isValidId(billId) && isOfficer();
+      allow list: if isOfficer();
+      allow create: if isValidId(billId) && isOfficer() && isValidDuesBill(incoming()) &&
+        incoming().createdAt == request.time && incoming().updatedAt == request.time && incoming().createdBy == request.auth.uid;
+      allow update: if isValidId(billId) && isOfficer() && isValidDuesBill(incoming()) &&
+        incoming().createdAt == existing().createdAt && incoming().createdBy == existing().createdBy &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['period', 'duesType', 'residentName', 'address', 'amount', 'paidAmount', 'dueDate', 'status', 'notes', 'updatedAt']);
+      allow delete: if isValidId(billId) && isOfficer();
+    }
+
+    match /duesPayments/{paymentId} {
+      allow get: if isValidId(paymentId) && isOfficer();
+      allow list: if isOfficer();
+      allow create: if isValidId(paymentId) && isOfficer() && isValidDuesPayment(incoming()) &&
+        incoming().createdAt == request.time && incoming().createdBy == request.auth.uid;
+      allow update: if false;
+      allow delete: if isValidId(paymentId) && isAdmin();
+    }
+
+    match /cashTransactions/{txId} {
+      allow get: if isValidId(txId) && isOfficer();
+      allow list: if isOfficer();
+      allow create: if isValidId(txId) && isOfficer() && isValidCashTransaction(incoming()) &&
+        incoming().createdAt == request.time && incoming().updatedAt == request.time && incoming().createdBy == request.auth.uid;
+      allow update: if isValidId(txId) && isOfficer() && isValidCashTransaction(incoming()) &&
+        incoming().createdAt == existing().createdAt && incoming().createdBy == existing().createdBy &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['date', 'txType', 'category', 'description', 'amount', 'receiptNo', 'payee', 'approvedBy', 'updatedAt']);
+      allow delete: if isValidId(txId) && isAdmin();
+    }
+
+    match /complaints/{complaintId} {
+      allow get: if isValidId(complaintId) && isOfficer();
+      allow list: if isOfficer();
+      allow create: if isValidId(complaintId) && isOfficer() && isValidComplaint(incoming()) &&
+        incoming().createdAt == request.time && incoming().updatedAt == request.time && incoming().createdBy == request.auth.uid;
+      allow update: if isValidId(complaintId) && isOfficer() && isValidComplaint(incoming()) &&
+        incoming().createdAt == existing().createdAt && incoming().createdBy == existing().createdBy &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['reporterName', 'contact', 'category', 'location', 'description', 'handlerName', 'status', 'followUpNotes', 'reportDate', 'updatedAt']);
+      allow delete: if isValidId(complaintId) && isOfficer();
+    }
+
+    match /letters/{letterId} {
+      allow get: if isValidId(letterId) && isOfficer();
+      allow list: if isOfficer();
+      allow create: if isValidId(letterId) && isOfficer() && isValidLetter(incoming()) &&
+        incoming().createdAt == request.time && incoming().updatedAt == request.time && incoming().createdBy == request.auth.uid;
+      allow update: if isValidId(letterId) && isOfficer() && isValidLetter(incoming()) &&
+        incoming().createdAt == existing().createdAt && incoming().createdBy == existing().createdBy &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['applicantName', 'address', 'purpose', 'letterType', 'letterNumber', 'requestDate', 'issueDate', 'signerName', 'status', 'notes', 'updatedAt']);
+      allow delete: if isValidId(letterId) && isOfficer();
+    }
+
+    match /patrolSchedules/{scheduleId} {
+      allow get: if isValidId(scheduleId) && isOfficer();
+      allow list: if isOfficer();
+      allow create: if isValidId(scheduleId) && isOfficer() && isValidPatrolSchedule(incoming()) &&
+        incoming().createdAt == request.time && incoming().updatedAt == request.time && incoming().createdBy == request.auth.uid;
+      allow update: if isValidId(scheduleId) && isOfficer() && isValidPatrolSchedule(incoming()) &&
+        incoming().createdAt == existing().createdAt && incoming().createdBy == existing().createdBy &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['date', 'shiftGroup', 'officerNames', 'startTime', 'endTime', 'patrolArea', 'attendanceStatus', 'notes', 'updatedAt']);
+      allow delete: if isValidId(scheduleId) && isOfficer();
+    }
+
+    match /agendas/{agendaId} {
+      allow get: if isValidId(agendaId) && isOfficer();
+      allow list: if isOfficer();
+      allow create: if isValidId(agendaId) && isOfficer() && isValidAgenda(incoming()) &&
+        incoming().createdAt == request.time && incoming().updatedAt == request.time && incoming().createdBy == request.auth.uid;
+      allow update: if isValidId(agendaId) && isOfficer() && isValidAgenda(incoming()) &&
+        incoming().createdAt == existing().createdAt && incoming().createdBy == existing().createdBy &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['itemKind', 'title', 'category', 'dateOrTarget', 'time', 'location', 'coordinator', 'field', 'budget', 'status', 'notes', 'updatedAt']);
+      allow delete: if isValidId(agendaId) && isOfficer();
+    }
+
+    match /activityNotes/{noteId} {
+      allow get: if isValidId(noteId) && isOfficer();
+      allow list: if isOfficer();
+      allow create: if isValidId(noteId) && isOfficer() && isValidActivityNote(incoming()) &&
+        incoming().createdAt == request.time && incoming().updatedAt == request.time && incoming().createdBy == request.auth.uid;
+      allow update: if isValidId(noteId) && isOfficer() && isValidActivityNote(incoming()) &&
+        incoming().createdAt == existing().createdAt && incoming().createdBy == existing().createdBy &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['date', 'activityName', 'location', 'participantCount', 'decisions', 'obstacles', 'followUp', 'authorName', 'updatedAt']);
+      allow delete: if isValidId(noteId) && isOfficer();
+    }
+
+    match /assets/{assetId} {
+      allow get: if isValidId(assetId) && isOfficer();
+      allow list: if isOfficer();
+      allow create: if isValidId(assetId) && isOfficer() && isValidAsset(incoming()) &&
+        incoming().createdAt == request.time && incoming().updatedAt == request.time && incoming().createdBy == request.auth.uid;
+      allow update: if isValidId(assetId) && isOfficer() && isValidAsset(incoming()) &&
+        incoming().createdAt == existing().createdAt && incoming().createdBy == existing().createdBy &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['itemKind', 'name', 'category', 'location', 'quantity', 'availableQty', 'condition', 'custodian', 'notes', 'updatedAt']);
+      allow delete: if isValidId(assetId) && isOfficer();
+    }
+
+    match /assetTransactions/{txId} {
+      allow get: if isValidId(txId) && isOfficer();
+      allow list: if isOfficer();
+      allow create: if isValidId(txId) && isOfficer() && isValidAssetTransaction(incoming()) &&
+        exists(/databases/$(database)/documents/assets/$(incoming().assetId)) &&
+        incoming().createdAt == request.time && incoming().createdBy == request.auth.uid;
+      allow update: if false;
+      allow delete: if isValidId(txId) && isAdmin();
+    }
+
+    match /contacts/{contactId} {
+      allow get: if isValidId(contactId) && isOfficer();
+      allow list: if isOfficer();
+      allow create: if isValidId(contactId) && isOfficer() && isValidContact(incoming()) &&
+        incoming().createdAt == request.time && incoming().updatedAt == request.time && incoming().createdBy == request.auth.uid;
+      allow update: if isValidId(contactId) && isOfficer() && isValidContact(incoming()) &&
+        incoming().createdAt == existing().createdAt && incoming().createdBy == existing().createdBy &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['serviceName', 'category', 'phone', 'address', 'notes', 'updatedAt']);
+      allow delete: if isValidId(contactId) && isOfficer();
+    }
+
+    match /procurements/{procurementId} {
+      allow get: if isValidId(procurementId) && isOfficer();
+      allow list: if isOfficer();
+      allow create: if isValidId(procurementId) && isOfficer() && isValidProcurement(incoming()) &&
+        incoming().createdAt == request.time && incoming().updatedAt == request.time && incoming().createdBy == request.auth.uid;
+      allow update: if isValidId(procurementId) && isOfficer() && isValidProcurement(incoming()) &&
+        incoming().createdAt == existing().createdAt && incoming().createdBy == existing().createdBy &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['recordType', 'itemName', 'quantity', 'unit', 'estimatedCost', 'vendorOrSource', 'personName', 'condition', 'status', 'date', 'notes', 'updatedAt']);
+      allow delete: if isValidId(procurementId) && isOfficer();
+    }
+
+    match /socialAid/{aidId} {
+      allow get: if isValidId(aidId) && isOfficer();
+      allow list: if isOfficer();
+      allow create: if isValidId(aidId) && isOfficer() && isValidSocialAid(incoming()) &&
+        incoming().createdAt == request.time && incoming().updatedAt == request.time && incoming().createdBy == request.auth.uid;
+      allow update: if isValidId(aidId) && isOfficer() && isValidSocialAid(incoming()) &&
+        incoming().createdAt == existing().createdAt && incoming().createdBy == existing().createdBy &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['programName', 'recipientName', 'address', 'aidType', 'valueOrItem', 'approverName', 'status', 'date', 'notes', 'updatedAt']);
+      allow delete: if isValidId(aidId) && isOfficer();
+    }
+
+    match /archives/{archiveId} {
+      allow get: if isValidId(archiveId) && isOfficer();
+      allow list: if isOfficer();
+      allow create: if isValidId(archiveId) && isOfficer() && isValidArchiveDoc(incoming()) &&
+        incoming().createdAt == request.time && incoming().createdBy == request.auth.uid;
+      allow update: if false;
+      allow delete: if isValidId(archiveId) && isOfficer();
+    }
+
+    match /archiveBlobs/{archiveId} {
+      allow get: if isValidId(archiveId) && isOfficer();
+      allow list: if false;
+      allow create: if isValidId(archiveId) && isOfficer() && isValidArchiveBlob(incoming()) &&
+        incoming().createdAt == request.time && incoming().createdBy == request.auth.uid;
+      allow update: if false;
+      allow delete: if isValidId(archiveId) && isOfficer();
+    }
+
+    match /customEntries/{entryId} {
+      allow get: if isValidId(entryId) && isOfficer();
+      allow list: if isOfficer();
+      allow create: if isValidId(entryId) && isOfficer() && isValidCustomEntry(incoming()) &&
+        incoming().createdAt == request.time && incoming().updatedAt == request.time && incoming().createdBy == request.auth.uid;
+      allow update: if isValidId(entryId) && isOfficer() && isValidCustomEntry(incoming()) &&
+        incoming().createdAt == existing().createdAt && incoming().createdBy == existing().createdBy &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['menuId', 'title', 'date', 'category', 'status', 'notes', 'updatedAt']);
+      allow delete: if isValidId(entryId) && isOfficer();
+    }
+  }
+}

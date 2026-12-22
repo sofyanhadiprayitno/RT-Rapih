@@ -1,0 +1,6 @@
+{
+  "name": "WargaRapi — Sistem Manajemen RT/RW",
+  "description": "Aplikasi terpadu untuk pengurus RT/RW mengelola data warga, mutasi, iuran, kas, pengaduan, surat pengantar, jadwal ronda, agenda, catatan kegiatan, aset inventaris, belanja, bantuan sosial, kontak penting, dan arsip dokumen.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

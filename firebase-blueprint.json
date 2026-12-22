@@ -1,0 +1,435 @@
+{
+  "entities": {
+    "AppSettings": {
+      "title": "AppSettings",
+      "description": "Pengaturan identitas RT/RW, kontak, alamat, warna tema, kolom kustom warga, dan menu tambahan.",
+      "type": "object",
+      "properties": {
+        "orgName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "rtNumber": { "type": "string", "maxLength": 20 },
+        "rwNumber": { "type": "string", "maxLength": 20 },
+        "kelurahan": { "type": "string", "maxLength": 80 },
+        "kecamatan": { "type": "string", "maxLength": 80 },
+        "city": { "type": "string", "maxLength": 80 },
+        "address": { "type": "string", "maxLength": 240 },
+        "contactPhone": { "type": "string", "maxLength": 40 },
+        "contactEmail": { "type": "string", "maxLength": 120 },
+        "chairmanName": { "type": "string", "maxLength": 100 },
+        "themeColor": {
+          "type": "string",
+          "enum": ["teal", "blue", "indigo", "amber", "rose", "slate"]
+        },
+        "customMenus": { "type": "array", "description": "Daftar menu tambahan maksimal 10 item." },
+        "customResidentFields": { "type": "array", "description": "Daftar nama kolom kustom data warga maksimal 10 item." },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "updatedBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["orgName", "themeColor", "customMenus", "customResidentFields", "updatedAt", "updatedBy"]
+    },
+    "Officer": {
+      "title": "Officer",
+      "description": "Data akun pengurus RT/RW, jabatan, wilayah tugas, status akun, dan hak akses menu.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "email": { "type": "string", "minLength": 3, "maxLength": 120 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "position": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "area": { "type": "string", "maxLength": 120 },
+        "status": { "type": "string", "enum": ["Aktif", "Nonaktif"] },
+        "isAdmin": { "type": "boolean" },
+        "permissions": { "type": "array", "description": "Daftar ID menu yang diizinkan (maks 30)." },
+        "authNote": { "type": "string", "maxLength": 200 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["name", "email", "position", "status", "isAdmin", "permissions", "createdAt", "updatedAt", "createdBy"]
+    },
+    "OfficerInvite": {
+      "title": "OfficerInvite",
+      "description": "Undangan akun pengurus terindeks email agar login Google pertama otomatis tertaut.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "minLength": 3, "maxLength": 120 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "position": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "area": { "type": "string", "maxLength": 120 },
+        "status": { "type": "string", "enum": ["Aktif", "Nonaktif"] },
+        "isAdmin": { "type": "boolean" },
+        "permissions": { "type": "array", "description": "Daftar ID menu yang diizinkan (maks 30)." },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["email", "name", "position", "status", "isAdmin", "permissions", "createdAt", "createdBy"]
+    },
+    "Resident": {
+      "title": "Resident",
+      "description": "Data kepala keluarga dan status domisili warga.",
+      "type": "object",
+      "properties": {
+        "headName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "address": { "type": "string", "maxLength": 240 },
+        "blockHouse": { "type": "string", "maxLength": 60 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "familyCount": { "type": "number" },
+        "moveInDate": { "type": "string", "maxLength": 20 },
+        "domicileStatus": { "type": "string", "enum": ["Aktif", "Kontrak", "Pindah", "Sementara"] },
+        "notes": { "type": "string", "maxLength": 500 },
+        "customFields": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["headName", "familyCount", "domicileStatus", "createdAt", "updatedAt", "createdBy"]
+    },
+    "Mutation": {
+      "title": "Mutation",
+      "description": "Catatan mutasi warga masuk, pindah, atau perubahan data.",
+      "type": "object",
+      "properties": {
+        "residentName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "mutationType": { "type": "string", "enum": ["Masuk", "Pindah", "Ubah Alamat", "Ubah Kontak", "Ubah Keluarga"] },
+        "previousInfo": { "type": "string", "maxLength": 240 },
+        "newInfo": { "type": "string", "maxLength": 240 },
+        "effectiveDate": { "type": "string", "maxLength": 20 },
+        "notes": { "type": "string", "maxLength": 500 },
+        "status": { "type": "string", "enum": ["Menunggu", "Diproses", "Selesai"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["residentName", "mutationType", "effectiveDate", "status", "createdAt", "updatedAt", "createdBy"]
+    },
+    "DuesBill": {
+      "title": "DuesBill",
+      "description": "Tagihan iuran warga per periode.",
+      "type": "object",
+      "properties": {
+        "period": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "duesType": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "residentName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "address": { "type": "string", "maxLength": 200 },
+        "amount": { "type": "number" },
+        "paidAmount": { "type": "number" },
+        "dueDate": { "type": "string", "maxLength": 20 },
+        "status": { "type": "string", "enum": ["Belum Dibayar", "Sebagian", "Lunas", "Dibebaskan"] },
+        "notes": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["period", "duesType", "residentName", "amount", "paidAmount", "status", "createdAt", "updatedAt", "createdBy"]
+    },
+    "DuesPayment": {
+      "title": "DuesPayment",
+      "description": "Riwayat pembayaran iuran warga.",
+      "type": "object",
+      "properties": {
+        "billId": { "type": "string", "maxLength": 128 },
+        "paymentDate": { "type": "string", "maxLength": 20 },
+        "amount": { "type": "number" },
+        "residentName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "duesType": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "period": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "method": { "type": "string", "enum": ["Tunai", "Transfer Bank", "QRIS", "Lainnya"] },
+        "receiptNo": { "type": "string", "maxLength": 60 },
+        "receiverName": { "type": "string", "maxLength": 100 },
+        "notes": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["paymentDate", "amount", "residentName", "duesType", "period", "method", "createdAt", "createdBy"]
+    },
+    "CashTransaction": {
+      "title": "CashTransaction",
+      "description": "Buku kas pemasukan dan pengeluaran lingkungan.",
+      "type": "object",
+      "properties": {
+        "date": { "type": "string", "maxLength": 20 },
+        "txType": { "type": "string", "enum": ["Pemasukan", "Pengeluaran"] },
+        "category": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "description": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "amount": { "type": "number" },
+        "receiptNo": { "type": "string", "maxLength": 60 },
+        "payee": { "type": "string", "maxLength": 120 },
+        "approvedBy": { "type": "string", "maxLength": 100 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["date", "txType", "category", "description", "amount", "createdAt", "updatedAt", "createdBy"]
+    },
+    "Complaint": {
+      "title": "Complaint",
+      "description": "Pengaduan dan aspirasi warga beserta tindak lanjutnya.",
+      "type": "object",
+      "properties": {
+        "reporterName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "contact": { "type": "string", "maxLength": 40 },
+        "category": { "type": "string", "maxLength": 80 },
+        "location": { "type": "string", "maxLength": 160 },
+        "description": { "type": "string", "minLength": 1, "maxLength": 1000 },
+        "handlerName": { "type": "string", "maxLength": 100 },
+        "status": { "type": "string", "enum": ["Baru", "Diproses", "Selesai", "Ditutup"] },
+        "followUpNotes": { "type": "string", "maxLength": 600 },
+        "reportDate": { "type": "string", "maxLength": 20 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["reporterName", "description", "status", "reportDate", "createdAt", "updatedAt", "createdBy"]
+    },
+    "Letter": {
+      "title": "Letter",
+      "description": "Permohonan dan penerbitan surat pengantar warga.",
+      "type": "object",
+      "properties": {
+        "applicantName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "address": { "type": "string", "maxLength": 200 },
+        "purpose": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "letterType": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "letterNumber": { "type": "string", "maxLength": 80 },
+        "requestDate": { "type": "string", "maxLength": 20 },
+        "issueDate": { "type": "string", "maxLength": 20 },
+        "signerName": { "type": "string", "maxLength": 100 },
+        "status": { "type": "string", "enum": ["Diajukan", "Diverifikasi", "Diterbitkan", "Ditolak"] },
+        "notes": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["applicantName", "purpose", "letterType", "requestDate", "status", "createdAt", "updatedAt", "createdBy"]
+    },
+    "PatrolSchedule": {
+      "title": "PatrolSchedule",
+      "description": "Jadwal ronda keamanan lingkungan dan kehadiran petugas.",
+      "type": "object",
+      "properties": {
+        "date": { "type": "string", "maxLength": 20 },
+        "shiftGroup": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "officerNames": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "startTime": { "type": "string", "maxLength": 10 },
+        "endTime": { "type": "string", "maxLength": 10 },
+        "patrolArea": { "type": "string", "maxLength": 200 },
+        "attendanceStatus": { "type": "string", "enum": ["Terjadwal", "Hadir", "Sebagian Hadir", "Tidak Hadir"] },
+        "notes": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["date", "shiftGroup", "officerNames", "attendanceStatus", "createdAt", "updatedAt", "createdBy"]
+    },
+    "Agenda": {
+      "title": "Agenda",
+      "description": "Agenda kegiatan dan program kerja lingkungan.",
+      "type": "object",
+      "properties": {
+        "itemKind": { "type": "string", "enum": ["Agenda", "Program"] },
+        "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "category": { "type": "string", "maxLength": 80 },
+        "dateOrTarget": { "type": "string", "maxLength": 40 },
+        "time": { "type": "string", "maxLength": 40 },
+        "location": { "type": "string", "maxLength": 160 },
+        "coordinator": { "type": "string", "maxLength": 100 },
+        "field": { "type": "string", "maxLength": 80 },
+        "budget": { "type": "number" },
+        "status": { "type": "string", "enum": ["Terjadwal", "Berjalan", "Selesai", "Ditunda"] },
+        "notes": { "type": "string", "maxLength": 600 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["itemKind", "title", "status", "createdAt", "updatedAt", "createdBy"]
+    },
+    "ActivityNote": {
+      "title": "ActivityNote",
+      "description": "Notulen dan catatan hasil pelaksanaan kegiatan lingkungan.",
+      "type": "object",
+      "properties": {
+        "date": { "type": "string", "maxLength": 20 },
+        "activityName": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "location": { "type": "string", "maxLength": 160 },
+        "participantCount": { "type": "number" },
+        "decisions": { "type": "string", "maxLength": 1500 },
+        "obstacles": { "type": "string", "maxLength": 800 },
+        "followUp": { "type": "string", "maxLength": 800 },
+        "authorName": { "type": "string", "maxLength": 100 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["date", "activityName", "participantCount", "createdAt", "updatedAt", "createdBy"]
+    },
+    "Asset": {
+      "title": "Asset",
+      "description": "Fasilitas, aset, dan barang inventaris lingkungan.",
+      "type": "object",
+      "properties": {
+        "itemKind": { "type": "string", "enum": ["Fasilitas", "Barang"] },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "category": { "type": "string", "maxLength": 80 },
+        "location": { "type": "string", "maxLength": 160 },
+        "quantity": { "type": "number" },
+        "availableQty": { "type": "number" },
+        "condition": { "type": "string", "enum": ["Baik", "Perlu Perbaikan", "Rusak", "Dihapuskan"] },
+        "custodian": { "type": "string", "maxLength": 100 },
+        "notes": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["itemKind", "name", "quantity", "availableQty", "condition", "createdAt", "updatedAt", "createdBy"]
+    },
+    "AssetTransaction": {
+      "title": "AssetTransaction",
+      "description": "Log pergerakan barang inventaris (masuk, pinjam, kembali, hapus).",
+      "type": "object",
+      "properties": {
+        "assetId": { "type": "string", "maxLength": 128 },
+        "assetName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "txType": { "type": "string", "enum": ["Masuk", "Dipinjam", "Dikembalikan", "Dihapuskan"] },
+        "quantity": { "type": "number" },
+        "borrowerName": { "type": "string", "maxLength": 120 },
+        "dueDate": { "type": "string", "maxLength": 20 },
+        "txDate": { "type": "string", "maxLength": 20 },
+        "notes": { "type": "string", "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["assetId", "assetName", "txType", "quantity", "txDate", "createdAt", "createdBy"]
+    },
+    "ImportantContact": {
+      "title": "ImportantContact",
+      "description": "Direktori nomor layanan keamanan, kebersihan, kesehatan, dan darurat.",
+      "type": "object",
+      "properties": {
+        "serviceName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "category": { "type": "string", "enum": ["Keamanan", "Kebersihan", "Kesehatan", "Kedaruratan", "Layanan Lain"] },
+        "phone": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "address": { "type": "string", "maxLength": 200 },
+        "notes": { "type": "string", "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["serviceName", "category", "phone", "createdAt", "updatedAt", "createdBy"]
+    },
+    "Procurement": {
+      "title": "Procurement",
+      "description": "Usulan belanja barang/jasa dan penerimaan barang/bantuan.",
+      "type": "object",
+      "properties": {
+        "recordType": { "type": "string", "enum": ["Usulan Belanja", "Penerimaan Barang"] },
+        "itemName": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "quantity": { "type": "number" },
+        "unit": { "type": "string", "maxLength": 40 },
+        "estimatedCost": { "type": "number" },
+        "vendorOrSource": { "type": "string", "maxLength": 120 },
+        "personName": { "type": "string", "maxLength": 100 },
+        "condition": { "type": "string", "maxLength": 60 },
+        "status": { "type": "string", "enum": ["Diusulkan", "Disetujui", "Ditolak", "Dibeli", "Diterima"] },
+        "date": { "type": "string", "maxLength": 20 },
+        "notes": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["recordType", "itemName", "quantity", "status", "date", "createdAt", "updatedAt", "createdBy"]
+    },
+    "SocialAid": {
+      "title": "SocialAid",
+      "description": "Program bantuan sosial dan daftar penerima manfaat.",
+      "type": "object",
+      "properties": {
+        "programName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "recipientName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "address": { "type": "string", "maxLength": 200 },
+        "aidType": { "type": "string", "maxLength": 80 },
+        "valueOrItem": { "type": "string", "maxLength": 120 },
+        "approverName": { "type": "string", "maxLength": 100 },
+        "status": { "type": "string", "enum": ["Diusulkan", "Disetujui", "Disalurkan", "Ditolak"] },
+        "date": { "type": "string", "maxLength": 20 },
+        "notes": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["programName", "recipientName", "status", "date", "createdAt", "updatedAt", "createdBy"]
+    },
+    "ArchiveDoc": {
+      "title": "ArchiveDoc",
+      "description": "Metadata dokumen dan arsip lingkungan.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "category": { "type": "string", "enum": ["Surat", "Notulen", "Keuangan", "Kegiatan", "Aset", "Data Warga", "Lainnya"] },
+        "docNumber": { "type": "string", "maxLength": 80 },
+        "period": { "type": "string", "maxLength": 40 },
+        "uploaderName": { "type": "string", "maxLength": 100 },
+        "description": { "type": "string", "maxLength": 500 },
+        "fileName": { "type": "string", "maxLength": 160 },
+        "fileType": { "type": "string", "maxLength": 100 },
+        "fileSize": { "type": "number" },
+        "externalUrl": { "type": "string", "maxLength": 400 },
+        "hasBlob": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["title", "category", "hasBlob", "createdAt", "createdBy"]
+    },
+    "ArchiveBlob": {
+      "title": "ArchiveBlob",
+      "description": "Konten base64 kecil (maks 250KB) untuk arsip yang diunggah langsung.",
+      "type": "object",
+      "properties": {
+        "dataUrl": { "type": "string", "maxLength": 360000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["dataUrl", "createdAt", "createdBy"]
+    },
+    "CustomEntry": {
+      "title": "CustomEntry",
+      "description": "Catatan untuk menu tambahan kustom yang dibuat pengurus di Pengaturan.",
+      "type": "object",
+      "properties": {
+        "menuId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "date": { "type": "string", "maxLength": 20 },
+        "category": { "type": "string", "maxLength": 80 },
+        "status": { "type": "string", "maxLength": 40 },
+        "notes": { "type": "string", "maxLength": 1000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["menuId", "title", "date", "createdAt", "updatedAt", "createdBy"]
+    }
+  },
+  "firestore": {
+    "/settings/{settingId}": { "schema": { "$ref": "#/entities/AppSettings" }, "description": "Pengaturan aplikasi RT/RW." },
+    "/officers/{officerId}": { "schema": { "$ref": "#/entities/Officer" }, "description": "Daftar akun pengurus aktif dan hak akses." },
+    "/officerInvites/{email}": { "schema": { "$ref": "#/entities/OfficerInvite" }, "description": "Undangan email pengurus untuk penautan otomatis saat login." },
+    "/residents/{residentId}": { "schema": { "$ref": "#/entities/Resident" }, "description": "Data kepala keluarga dan domisili warga." },
+    "/mutations/{mutationId}": { "schema": { "$ref": "#/entities/Mutation" }, "description": "Catatan mutasi warga." },
+    "/duesBills/{billId}": { "schema": { "$ref": "#/entities/DuesBill" }, "description": "Tagihan iuran warga." },
+    "/duesPayments/{paymentId}": { "schema": { "$ref": "#/entities/DuesPayment" }, "description": "Pembayaran iuran warga." },
+    "/cashTransactions/{txId}": { "schema": { "$ref": "#/entities/CashTransaction" }, "description": "Transaksi buku kas RT/RW." },
+    "/complaints/{complaintId}": { "schema": { "$ref": "#/entities/Complaint" }, "description": "Pengaduan dan aspirasi warga." },
+    "/letters/{letterId}": { "schema": { "$ref": "#/entities/Letter" }, "description": "Permohonan dan arsip surat pengantar." },
+    "/patrolSchedules/{scheduleId}": { "schema": { "$ref": "#/entities/PatrolSchedule" }, "description": "Jadwal ronda keamanan lingkungan." },
+    "/agendas/{agendaId}": { "schema": { "$ref": "#/entities/Agenda" }, "description": "Agenda dan program kerja lingkungan." },
+    "/activityNotes/{noteId}": { "schema": { "$ref": "#/entities/ActivityNote" }, "description": "Catatan hasil kegiatan dan notulen." },
+    "/assets/{assetId}": { "schema": { "$ref": "#/entities/Asset" }, "description": "Aset, fasilitas, dan inventaris." },
+    "/assetTransactions/{txId}": { "schema": { "$ref": "#/entities/AssetTransaction" }, "description": "Riwayat keluar masuk barang inventaris." },
+    "/contacts/{contactId}": { "schema": { "$ref": "#/entities/ImportantContact" }, "description": "Kontak penting lingkungan." },
+    "/procurements/{procurementId}": { "schema": { "$ref": "#/entities/Procurement" }, "description": "Usulan belanja dan penerimaan barang." },
+    "/socialAid/{aidId}": { "schema": { "$ref": "#/entities/SocialAid" }, "description": "Bantuan sosial dan penerima." },
+    "/archives/{archiveId}": { "schema": { "$ref": "#/entities/ArchiveDoc" }, "description": "Metadata dokumen arsip." },
+    "/archiveBlobs/{archiveId}": { "schema": { "$ref": "#/entities/ArchiveBlob" }, "description": "Payload file kecil untuk unduhan arsip." },
+    "/customEntries/{entryId}": { "schema": { "$ref": "#/entities/CustomEntry" }, "description": "Entri menu tambahan kustom." }
+  }
+}
